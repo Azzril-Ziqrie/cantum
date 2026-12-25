@@ -3,7 +3,9 @@
 namespace App\Providers;
 
 use App\Services\Kasera\WebhookSignature;
+use App\Support\ActiveBranch;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -17,6 +19,22 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->hardenForProduction();
         $this->followAppUrlScheme();
+        $this->shareActiveBranchWithStaffLayout();
+    }
+
+    /** Kontrak data switcher cabang untuk layout staf (memakai cache request, tidak menambah query DB). */
+    private function shareActiveBranchWithStaffLayout(): void
+    {
+        View::composer('layouts.staff', function ($view): void {
+            $request = request();
+            $branches = ActiveBranch::accessible($request);
+
+            $view->with([
+                'accessibleBranches' => $branches,
+                'activeBranch' => ActiveBranch::resolve($request),
+                'canSwitchBranch' => $branches->count() > 1,
+            ]);
+        });
     }
 
     /** Di produksi, halaman galat tidak boleh membocorkan jejak kode, .env, atau kunci, apa pun isi APP_DEBUG. */

@@ -9,6 +9,7 @@ use App\Models\CancellationRequest;
 use App\Models\Order;
 use App\Models\Refund;
 use App\Services\RefundService;
+use App\Support\ActiveBranch;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class RefundController extends Controller
     {
         $user = $request->user();
         abort_unless($user->role->canCancelOrders(), 403);
-        $branches = $user->accessibleBranches();
+        $branches = ActiveBranch::accessible($request);
 
         return view('staff.refunds', [
             'brand' => Brand::current(),
@@ -34,7 +35,7 @@ class RefundController extends Controller
             'clientConfig' => [
                 'dataUrl' => route('staff.refunds.data'),
                 'base' => url('staff'),
-                'branch' => $branches->first()?->id,
+                'branch' => ActiveBranch::resolve($request)?->id,
             ],
         ]);
     }
