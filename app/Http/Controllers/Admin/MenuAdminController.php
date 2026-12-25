@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\ActiveBranch;
 use App\Support\CsvCell;
 use App\Http\Requests\Admin\BranchItemRequest;
 use App\Http\Requests\Admin\BulkPriceRequest;
@@ -37,8 +38,8 @@ class MenuAdminController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $branches = $user->accessibleBranches();
-        $branch = $branches->firstWhere('id', (int) $request->query('branch')) ?? $branches->first();
+        $branches = ActiveBranch::accessible($request);
+        $branch = ActiveBranch::resolve($request);
         $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'items';
 
         return view('admin.menu.index', [

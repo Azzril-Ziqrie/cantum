@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Brand;
 use App\Models\OrderItem;
 use App\Services\KitchenService;
+use App\Support\ActiveBranch;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,7 +27,7 @@ class KitchenController extends Controller
     {
         $user = $request->user();
         abort_unless($user->role->canManageOrders(), 403);
-        $branches = $user->accessibleBranches();
+        $branches = ActiveBranch::accessible($request);
         $station = array_key_exists((string) $request->query('station'), KitchenService::STATIONS) ? $request->query('station') : 'kitchen';
 
         return view('staff.kitchen', [
@@ -39,7 +40,7 @@ class KitchenController extends Controller
                 'prepBase' => url('staff/kitchen/items'),
                 'apiBase' => url('staff/api'),
                 'station' => $station,
-                'branch' => $branches->first()?->id,
+                'branch' => ActiveBranch::resolve($request)?->id,
                 'canToggle' => $user->role->canToggleAvailability(),
             ],
         ]);

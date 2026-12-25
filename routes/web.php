@@ -5,6 +5,7 @@ use App\Http\Controllers\MenuController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PayController;
 use App\Http\Controllers\PromoController;
+use App\Http\Controllers\Staff\BranchSwitchController;
 use App\Http\Controllers\Staff\DashboardController;
 use App\Http\Controllers\Staff\LoginController;
 use App\Http\Controllers\Staff\StaffApiController;
@@ -29,6 +30,7 @@ Route::prefix('staff')->group(function () {
 
     Route::middleware('auth')->group(function () {
         Route::get('/', [DashboardController::class, 'index'])->name('staff.dashboard');
+        Route::post('branch/switch', BranchSwitchController::class)->middleware('throttle:30,1')->name('staff.branch.switch');
         Route::post('logout', [LoginController::class, 'destroy'])->name('staff.logout');
 
         Route::prefix('api')->name('staff.api.')->group(function () {

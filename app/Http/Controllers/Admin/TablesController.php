@@ -9,6 +9,7 @@ use App\Models\DiningTable;
 use App\Models\FloorElement;
 use App\Services\FloorPlanService;
 use App\Services\OrderRejected;
+use App\Support\ActiveBranch;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -48,14 +49,14 @@ class TablesController extends Controller
         $user = $request->user();
         abort_unless($user->role->canManageMenu(), 403);
 
-        $branches = $user->accessibleBranches();
-        $branchId = (int) $request->query('branch', $branches->first()?->id);
+        $branches = ActiveBranch::accessible($request);
+        $activeBranch = ActiveBranch::resolve($request);
 
         return view('admin.tables', [
             'brand' => Brand::current(),
             'branches' => $branches,
             'config' => [
-                'branch' => $branches->contains('id', $branchId) ? $branchId : $branches->first()?->id,
+                'branch' => $activeBranch?->id,
                 'layoutUrl' => route('admin.tables.layout'),
                 'base' => url('admin/tables'),
                 'sheetUrl' => route('admin.tables.sheet'),
