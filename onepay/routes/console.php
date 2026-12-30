@@ -17,3 +17,6 @@ Schedule::call(fn () => app(Heartbeat::class)->beat())->name('onepay-heartbeat')
 
 // Backup database harian di luar jam ramai; salinan lama dihapus sesuai onepay.backup.keep_days.
 Schedule::command('onepay:backup')->dailyAt('03:30')->withoutOverlapping();
+
+// Bersihkan log teknis lama setelah backup selesai; transaksi terbayar dan audit tidak disentuh.
+Schedule::command('onepay:prune-logs')->dailyAt('03:45')->withoutOverlapping();

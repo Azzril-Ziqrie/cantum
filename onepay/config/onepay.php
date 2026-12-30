@@ -21,6 +21,13 @@ return [
         'stale_after_hours' => 48,
     ],
 
+    // Retensi log teknis saja. Laporan penjualan (orders terbayar), refunds, dan audit_logs tidak pernah dihapus.
+    'retention' => [
+        'webhooks_days'       => (int) env('ONEPAY_RETENTION_WEBHOOKS_DAYS', 90),
+        'scans_days'          => (int) env('ONEPAY_RETENTION_SCANS_DAYS', 180),
+        'expired_orders_days' => (int) env('ONEPAY_RETENTION_EXPIRED_ORDERS_DAYS', 90),
+    ],
+
     'kasera' => [
         'api_base_url'      => env('KASERA_API_BASE_URL', 'https://pay.kasera.id/v1'),
         'api_key'           => env('KASERA_API_KEY'),
