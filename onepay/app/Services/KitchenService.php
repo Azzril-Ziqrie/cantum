@@ -7,6 +7,7 @@ use App\Enums\PrepStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 /** Layar dapur dan bar: hanya pesanan yang sudah dibayar, dikelompokkan per stasiun. */
 class KitchenService
@@ -38,16 +39,18 @@ class KitchenService
     /** Ubah tahap satu item. Item pertama yang mulai dibuat memajukan pesanan dari `paid` ke `preparing`. */
     public function setPrep(User $user, OrderItem $item, PrepStatus $status): array
     {
-        $order = $item->order;
-        $this->staff->authorizeBranch($user, $order->branch_id, $user->role->canManageOrders());
-        if (!in_array($order->status, [OrderStatus::Paid, OrderStatus::Preparing], true)) {
-            throw new OrderRejected('Pesanan ini sudah tidak ada di antrian dapur.');
-        }
+        return DB::transaction(function () use ($user, $item, $status): array {
+            $order = Order::query()->whereKey($item->order_id)->lockForUpdate()->firstOrFail();
+            $this->staff->authorizeBranch($user, $order->branch_id, $user->role->canManageOrders());
+            if (!in_array($order->status, [OrderStatus::Paid, OrderStatus::Preparing], true)) {
+                throw new OrderRejected('Pesanan ini sudah tidak ada di antrian dapur.');
+            }
 
-        $item->update(['prep_status' => $status]);
-        $this->startPreparingOnFirstItem($order, $status, $user);
+            $item->update(['prep_status' => $status]);
+            $this->startPreparingOnFirstItem($order, $status, $user);
 
-        return ['prep_status' => $status->value, 'order_status' => $order->refresh()->status->value];
+            return ['prep_status' => $status->value, 'order_status' => $order->refresh()->status->value];
+        });
     }
 
     private function startPreparingOnFirstItem(Order $order, PrepStatus $status, User $user): void

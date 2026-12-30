@@ -118,31 +118,72 @@ class StaffOrderService
         if ($reason === '') {
             throw new OrderRejected('Alasan wajib diisi.');
         }
-        if (!$order->status->isActive()) {
-            throw new OrderRejected('Hanya pesanan aktif yang bisa dibatalkan.');
-        }
 
-        DB::transaction(function () use ($user, $order, $reason) {
-            $previous = $order->status;
-            $order->update(['status' => OrderStatus::Cancelled]);
-            $order->logStatus($previous, OrderStatus::Cancelled, 'user:' . $user->id, $reason);
-            DB::table('refunds')->insert(['order_id' => $order->id, 'amount' => $order->total, 'reason' => $reason, 'created_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
-            AuditLog::record($user, 'order.cancel_refund', 'order', $order->id, $previous->value, 'cancelled: ' . $reason);
+        $activeValues = array_map(fn (OrderStatus $status) => $status->value, OrderStatus::active());
+
+        DB::transaction(function () use ($user, $order, $reason, $activeValues) {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if (!$locked->status->isActive()) {
+                throw new OrderRejected('Hanya pesanan aktif yang bisa dibatalkan.');
+            }
+
+            $previous = $locked->status;
+            $moved = Order::query()
+                ->whereKey($locked->id)
+                ->where('status', $previous->value)
+                ->whereIn('status', $activeValues)
+                ->update(['status' => OrderStatus::Cancelled->value]);
+
+            if ($moved === 0) {
+                throw new OrderRejected('Pesanan sudah diubah oleh orang lain.');
+            }
+
+            $locked->logStatus($previous, OrderStatus::Cancelled, 'user:' . $user->id, $reason);
+            DB::table('refunds')->insert([
+                'order_id' => $locked->id,
+                'amount' => $locked->total,
+                'reason' => $reason,
+                'created_by' => $user->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            AuditLog::record($user, 'order.cancel_refund', 'order', $locked->id, $previous->value, 'cancelled: ' . $reason);
         });
     }
 
     public function setItemAvailability(User $user, int $branchId, int $itemId, bool $available): void
     {
         $this->authorizeBranch($user, $branchId, $user->role->canToggleAvailability());
+        $previous = DB::table('branch_items')
+            ->where('branch_id', $branchId)
+            ->where('item_id', $itemId)
+            ->value('is_available');
+        $wasAvailable = $previous === null ? true : (bool) $previous;
+
         DB::table('branch_items')->upsert([['branch_id' => $branchId, 'item_id' => $itemId, 'is_available' => $available]], ['branch_id', 'item_id'], ['is_available']);
-        AuditLog::record($user, 'item.availability', 'item', $itemId, null, $available ? 'tersedia' : 'habis');
+        AuditLog::record(
+            $user,
+            'item.availability',
+            'item',
+            $itemId,
+            "cabang#{$branchId}: " . ($wasAvailable ? 'tersedia' : 'habis'),
+            "cabang#{$branchId}: " . ($available ? 'tersedia' : 'habis'),
+        );
     }
 
     public function setBranchOpen(User $user, Branch $branch, bool $open): void
     {
         $this->authorizeBranch($user, $branch->id, $user->role->canOpenCloseBranch());
+        $wasOpen = (bool) $branch->is_open;
         $branch->update(['is_open' => $open]);
-        AuditLog::record($user, 'branch.open', 'branch', $branch->id, null, $open ? 'buka' : 'tutup');
+        AuditLog::record(
+            $user,
+            'branch.open',
+            'branch',
+            $branch->id,
+            $wasOpen ? 'buka' : 'tutup',
+            $open ? 'buka' : 'tutup',
+        );
     }
 
     public function authorizeBranch(User $user, int $branchId, bool $roleAllowed): void
@@ -155,6 +196,10 @@ class StaffOrderService
     /** @return array<int, CancellationRequest> pengajuan pembatalan yang menunggu keputusan, per id pesanan */
     private function pendingRequestsByOrder(array $orderIds): array
     {
+        if ($orderIds === []) {
+            return [];
+        }
+
         return CancellationRequest::query()->with('requester:id,name')->whereIn('order_id', $orderIds)
             ->where('status', 'pending')->get()->keyBy('order_id')->all();
     }
