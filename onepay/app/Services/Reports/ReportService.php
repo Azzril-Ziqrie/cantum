@@ -116,6 +116,38 @@ class ReportService
         return (int) DB::table('refunds')->joinSub($orders, 'paid', 'paid.id', '=', 'refunds.order_id')->sum('refunds.amount');
     }
 
+    /**
+     * Omzet bersih per cabang dalam satu batch query (2 query total, bukan per cabang).
+     * Memakai definisi `paidOrders()` yang sama persis dengan `summary()`.
+     *
+     * @return array<int, int>
+     */
+    public function netRevenueByBranch(ReportFilter $filter): array
+    {
+        if ($filter->branchIds === []) {
+            return [];
+        }
+
+        $grossByBranch = $this->paidOrders($filter)
+            ->selectRaw('orders.branch_id, COALESCE(SUM(orders.total), 0) AS gross')
+            ->groupBy('orders.branch_id')
+            ->pluck('gross', 'branch_id');
+
+        $paidOrders = $this->paidOrders($filter)->select('orders.id', 'orders.branch_id');
+        $refundsByBranch = DB::table('refunds')
+            ->joinSub($paidOrders, 'paid', 'paid.id', '=', 'refunds.order_id')
+            ->selectRaw('paid.branch_id, COALESCE(SUM(refunds.amount), 0) AS refunds')
+            ->groupBy('paid.branch_id')
+            ->pluck('refunds', 'branch_id');
+
+        $result = [];
+        foreach ($filter->branchIds as $branchId) {
+            $result[$branchId] = (int) ($grossByBranch[$branchId] ?? 0) - (int) ($refundsByBranch[$branchId] ?? 0);
+        }
+
+        return $result;
+    }
+
     /* ---------- rincian waktu ---------- */
 
     /** @return list<array{hour:int,orders:int,revenue:int}> 24 jam penuh */

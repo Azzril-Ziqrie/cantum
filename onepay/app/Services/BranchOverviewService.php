@@ -9,8 +9,9 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Reports\ReportService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
-/** Ringkasan satu layar untuk semua cabang aktif. Hanya owner. */
+/** Ringkasan satu layar untuk semua cabang aktif. Hanya owner. Query di-batch agar tetap O(1) berapa pun jumlah cabangnya. */
 class BranchOverviewService
 {
     public function __construct(private readonly ReportService $reports)
@@ -24,25 +25,51 @@ class BranchOverviewService
             throw new OrderRejected('Tidak punya akses.');
         }
 
-        return $user->accessibleBranches()->map(fn (Branch $branch) => $this->summarize($user, $branch))->values()->all();
-    }
+        $branches = $user->accessibleBranches();
+        if ($branches->isEmpty()) {
+            return [];
+        }
 
-    private function summarize(User $user, Branch $branch): array
-    {
-        $active = Order::query()->with('items')->where('branch_id', $branch->id)->whereIn('status', OrderStatus::active())->get();
-        $tables = $branch->tables()->where('is_active', true);
+        $branchIds = $branches->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        return [
-            'id' => $branch->id,
-            'name' => $branch->name,
-            'is_open' => $branch->is_open,
-            'counts' => $this->countByStage($active),
-            'active_total' => $active->count(),
-            'review' => Order::query()->where('branch_id', $branch->id)->where('needs_review', true)->count(),
-            'revenue_today' => $this->revenueToday($user, $branch),
-            'tables_total' => (clone $tables)->count(),
-            'tables_occupied' => $active->pluck('dining_table_id')->unique()->count(),
-        ];
+        $activeByBranch = Order::query()
+            ->with('items')
+            ->whereIn('branch_id', $branchIds)
+            ->whereIn('status', OrderStatus::active())
+            ->get()
+            ->groupBy('branch_id');
+
+        $reviewByBranch = DB::table('orders')
+            ->whereIn('branch_id', $branchIds)
+            ->where('needs_review', true)
+            ->selectRaw('branch_id, COUNT(*) AS total')
+            ->groupBy('branch_id')
+            ->pluck('total', 'branch_id');
+
+        $tablesByBranch = DB::table('dining_tables')
+            ->whereIn('branch_id', $branchIds)
+            ->where('is_active', true)
+            ->selectRaw('branch_id, COUNT(*) AS total')
+            ->groupBy('branch_id')
+            ->pluck('total', 'branch_id');
+
+        $revenueByBranch = $this->revenueTodayByBranch($user);
+
+        return $branches->map(function (Branch $branch) use ($activeByBranch, $reviewByBranch, $tablesByBranch, $revenueByBranch): array {
+            $active = $activeByBranch->get($branch->id, collect());
+
+            return [
+                'id' => $branch->id,
+                'name' => $branch->name,
+                'is_open' => $branch->is_open,
+                'counts' => $this->countByStage($active),
+                'active_total' => $active->count(),
+                'review' => (int) ($reviewByBranch[$branch->id] ?? 0),
+                'revenue_today' => (int) ($revenueByBranch[$branch->id] ?? 0),
+                'tables_total' => (int) ($tablesByBranch[$branch->id] ?? 0),
+                'tables_occupied' => $active->pluck('dining_table_id')->unique()->count(),
+            ];
+        })->values()->all();
     }
 
     /**
@@ -73,12 +100,16 @@ class BranchOverviewService
         return $order->items->isNotEmpty() && $order->items->every(fn ($item) => $item->prep_status === PrepStatus::Ready);
     }
 
-    /** Omzet bersih hari ini, dihitung oleh ReportService yang sama dengan halaman Laporan. */
-    private function revenueToday(User $user, Branch $branch): int
+    /**
+     * Omzet bersih hari ini untuk semua cabang dalam satu batch query melalui ReportService.
+     *
+     * @return array<int, int>
+     */
+    private function revenueTodayByBranch(User $user): array
     {
         $today = now()->toDateString();
-        $filter = $this->reports->filterFor($user, (string) $branch->id, $today, $today);
+        $filter = $this->reports->filterFor($user, 'all', $today, $today);
 
-        return $this->reports->summary($filter)['net'];
+        return $this->reports->netRevenueByBranch($filter);
     }
 }
