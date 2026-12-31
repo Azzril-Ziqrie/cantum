@@ -98,7 +98,7 @@ class OrderService
             throw new OrderRejected('Jumlah tidak valid.');
         }
 
-        $chosen = $this->chosenModifiers($item, array_map('intval', (array) ($entry['modifier_ids'] ?? [])));
+        $chosen = $this->chosenModifiers($item, array_map('intval', (array) ($entry['modifier_ids'] ?? $entry['modifiers'] ?? [])));
         $chosen = [...$chosen, ...$this->bundleComponentLines($item)];
 
         return [
@@ -154,7 +154,7 @@ class OrderService
         return ['subtotal' => $subtotal, 'discount' => $discount, 'service' => $service, 'tax' => $tax, 'rounding' => $total - $exact, 'total' => $total];
     }
 
-    private function assertMethodAllowed(string $method, int $total, EffectiveSettings $settings): void
+    public function assertMethodAllowed(string $method, int $total, EffectiveSettings $settings): void
     {
         $spec = PaymentMethods::find($method);
         if ($spec === null || !$settings->allowsMethod($method)) {
@@ -194,7 +194,7 @@ class OrderService
         ] + $totals);
     }
 
-    private function insertLines(Order $order, array $lines): void
+    public function insertLines(Order $order, array $lines): void
     {
         $items = Item::query()->whereIn('id', array_column($lines, 'item_id'))->get()->keyBy('id');
 
@@ -210,7 +210,7 @@ class OrderService
         }
     }
 
-    private function newCode(): string
+    public function newCode(): string
     {
         $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         $suffix = '';

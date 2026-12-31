@@ -37,6 +37,12 @@ enum Role: string
         return in_array($this, [self::Owner, self::Manager, self::Cashier], true);
     }
 
+    /** Kasir POS (dine-in & takeaway, tunai/EDC/gateway): owner, manager, dan kasir. */
+    public function canUsePos(): bool
+    {
+        return in_array($this, [self::Owner, self::Manager, self::Cashier], true);
+    }
+
     /** Kasir tidak membatalkan sendiri; ia mengajukan dan menunggu persetujuan. */
     public function canRequestCancellation(): bool
     {

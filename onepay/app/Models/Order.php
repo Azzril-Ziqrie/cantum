@@ -32,6 +32,21 @@ class Order extends Model
         return $this->belongsTo(DiningTable::class);
     }
 
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function isTakeaway(): bool
+    {
+        return $this->order_type === 'takeaway' || $this->dining_table_id === null;
+    }
+
+    public function isPos(): bool
+    {
+        return $this->source === 'pos';
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);

@@ -67,7 +67,7 @@ class BranchOverviewService
                 'review' => (int) ($reviewByBranch[$branch->id] ?? 0),
                 'revenue_today' => (int) ($revenueByBranch[$branch->id] ?? 0),
                 'tables_total' => (int) ($tablesByBranch[$branch->id] ?? 0),
-                'tables_occupied' => $active->pluck('dining_table_id')->unique()->count(),
+                'tables_occupied' => $active->pluck('dining_table_id')->filter()->unique()->count(),
             ];
         })->values()->all();
     }

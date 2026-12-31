@@ -37,9 +37,9 @@ class StaffOrderService
     public function floorPlan(int $branchId): array
     {
         $activeByTable = Order::query()->with('items:id,order_id,prep_status')
-            ->where('branch_id', $branchId)->whereIn('status', OrderStatus::active())
+            ->where('branch_id', $branchId)->whereNotNull('dining_table_id')->whereIn('status', OrderStatus::active())
             ->get(['id', 'dining_table_id', 'status', 'paid_at'])->groupBy('dining_table_id');
-        $pendingTables = Order::query()->where('branch_id', $branchId)->where('status', OrderStatus::PendingPayment)
+        $pendingTables = Order::query()->where('branch_id', $branchId)->whereNotNull('dining_table_id')->where('status', OrderStatus::PendingPayment)
             ->pluck('dining_table_id')->flip();
 
         return FloorArea::query()->with(['tables' => fn ($q) => $q->where('is_active', true), 'elements'])

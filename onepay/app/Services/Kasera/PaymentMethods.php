@@ -29,4 +29,14 @@ final class PaymentMethods
     {
         return self::all()[$code] ?? null;
     }
+
+    /** Label ramah tampil untuk semua metode pembayaran, termasuk metode POS (tunai & EDC). */
+    public static function label(string $code): string
+    {
+        return match ($code) {
+            'cash' => 'Tunai',
+            'edc' => 'EDC / Kartu',
+            default => self::find($code)['label'] ?? strtoupper($code),
+        };
+    }
 }
