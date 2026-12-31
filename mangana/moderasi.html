@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Wish Moderation — Mangana</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font:1rem/1.4 system-ui,sans-serif; max-width:560px; margin:0 auto; padding:20px; }
+  input, button { font:inherit; min-height:44px; padding:8px 14px; }
+  li { display:flex; gap:12px; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid #8886; overflow-wrap:anywhere; }
+  ul { list-style:none; padding:0; }
+</style>
+</head>
+<body>
+<h1>Wish Moderation</h1>
+<form id="login"><input id="key" type="password" placeholder="Moderator key" aria-label="Moderator key" required> <button>Sign In</button></form>
+<p id="msg" role="status"></p>
+<ul id="list"></ul>
+<script>
+  const $ = id => document.getElementById(id);
+  let key = '';
+  async function call(extra = {}) {
+    try {
+      const data = await (await fetch('api.php', { method: 'POST', body: new URLSearchParams({ key, ...extra }) })).json();
+      if (data.error) { $('msg').textContent = data.error; key = ''; return; }
+      $('login').hidden = true;
+      $('msg').textContent = data.wishes.length + ' wishes';
+      $('list').replaceChildren(...data.wishes.slice().reverse().map(w => {
+        const li = document.createElement('li'), span = document.createElement('span'), del = document.createElement('button');
+        span.textContent = w.text + (w.name ? ' — ' + w.name : '');
+        del.textContent = 'Delete';
+        del.onclick = () => call({ delete: w.id });
+        li.append(span, del);
+        return li;
+      }));
+    } catch { $('msg').textContent = 'Couldn't reach the server.'; }
+  }
+  $('login').onsubmit = e => { e.preventDefault(); key = $('key').value; call(); };
+  setInterval(() => key && call(), 5000);
+</script>
+</body>
+</html>

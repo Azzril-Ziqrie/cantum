@@ -16,3 +16,6 @@ uploads/demo/
 
 # separate client project with its own repo and secrets, never part of this site
 simple/
+
+# harapan pengunjung Mangana (data di server, tidak di-commit)
+mangana/data/
